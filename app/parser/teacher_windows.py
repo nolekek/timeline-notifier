@@ -123,16 +123,12 @@ def makeups(student_days, teacher_days, group, now):
         own = students[d]
         if not own:
             continue
-        first = min(a for a, _, _ in own)
-        last = max(b for _, b, _ in own)
         for a, b, row in sorted(lessons, key=lambda x: x[:2]):
-            if a < first or b > last:
-                continue
             groups = row.get('group', '')
             if a < cutoff or not groups or _own_group(groups, group):
                 continue
-            if any(not (a >= y + _travel(own, row) or x >= b + _travel(row, own))
-                   for x, y, own in students[d]):
+            if any(not (a >= y + _travel(own_row, row) or x >= b + _travel(row, own_row))
+                   for x, y, own_row in own):
                 continue
             entry = (d, a, b, row)
             if entry not in result:

@@ -60,8 +60,22 @@ class TeacherWindowsTests(unittest.TestCase):
         self.assertEqual(windows.makeups([], TEACHER, GROUP, NOW), [])
         self.assertEqual(windows.makeups(STUDENT, TEACHER, GROUP, NOW.replace(hour=13)), [])
         self.assertEqual(windows.makeups(day(lesson('по договорённости')), TEACHER, GROUP, NOW), [])
-        self.assertEqual(windows.makeups(STUDENT,
-            day(lesson('08:00–08:15'), lesson('16:00–17:30')), GROUP, NOW), [])
+        self.assertEqual(windows.makeups(day(), TEACHER, GROUP, NOW), [])
+
+    def test_makeup_outside_day_bounds_still_requires_travel_time(self):
+        own = day(lesson('12:00–13:30', room='101 УК М2'))
+        teacher = day(
+            lesson('10:15–11:45', group='Рано, но мало времени'),
+            lesson('08:30–10:00', group='До первой'),
+            lesson('12:30–14:00', group='Пересечение'),
+            lesson('13:50–14:05', group='Поздно, но мало времени'),
+            lesson('14:15–15:45', group='После последней'),
+            lesson('16:00–17:30', group=GROUP),
+        )
+        result = windows.makeups(own, teacher, GROUP, NOW)
+        self.assertEqual([(a, b, row['group']) for _, a, b, row in result],
+                         [(510, 600, 'До первой'), (855, 945, 'После последней')])
+        self.assertEqual(windows.shared_windows(own, teacher, NOW), [])
 
     def test_shared_windows_merge_nested_and_skip_short_or_past(self):
         t = day(lesson('09:30–11:00'), lesson('10:00–10:30'), lesson('13:40–14:00'),
