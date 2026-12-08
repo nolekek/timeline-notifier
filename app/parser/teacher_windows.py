@@ -8,7 +8,7 @@ from time import monotonic
 import requests
 from bs4 import BeautifulSoup
 
-from app.parser.schedule import SCHEDULE_MAIN_URL, _split_subject_type, parse_schedule_html
+from app.parser.schedule import SCHEDULE_MAIN_URL, parse_schedule_html
 
 TEACHER_URL = 'https://uspu.ru/ajax/rasp_teacher.php'
 CAMPUS_TZ = timezone(timedelta(hours=5))  # Екатеринбург; не часовой пояс сервера
@@ -82,25 +82,6 @@ def _index(days):
     return by_day, unsafe
 
 
-def subject_name(row):
-    # Existing parser's trailing parentheses are normally an activity type (Лекции, Пр., ...).
-    return _split_subject_type(row.get('subject', ''))[0]
-
-
-def subjects(days, now):
-    by_day, unsafe = _index(days)
-    result = {}
-    for d, lessons in sorted(by_day.items()):
-        cutoff = _cutoff(d, now)
-        if cutoff is None or d in unsafe:
-            continue
-        for a, _b, row in lessons:
-            name = subject_name(row)
-            if a >= cutoff and name and row.get('group'):
-                result.setdefault(key(name), name)
-    return sorted(result.values(), key=lambda s: ('физическ' not in key(s), key(s)))
-
-
 def _cutoff(d, now):
     ahead = (d - now.date()).days
     if not 0 <= ahead < DAY_LIMIT:
@@ -130,7 +111,7 @@ def _own_group(groups, current):
     return any(normalize(part) == ours for part in re.split(r'[,;/\n]+', groups))
 
 
-def makeups(student_days, teacher_days, group, subject, now):
+def makeups(student_days, teacher_days, group, now):
     students, s_bad = _index(student_days)
     teachers, t_bad = _index(teacher_days)
     result = []
@@ -148,8 +129,7 @@ def makeups(student_days, teacher_days, group, subject, now):
             if a < first or b > last:
                 continue
             groups = row.get('group', '')
-            if (a < cutoff or not groups or _own_group(groups, group)
-                    or key(subject_name(row)) != key(subject)):
+            if a < cutoff or not groups or _own_group(groups, group):
                 continue
             if any(not (a >= y + _travel(own, row) or x >= b + _travel(row, own))
                    for x, y, own in students[d]):

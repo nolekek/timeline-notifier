@@ -36,9 +36,7 @@ def _edit(bot, chat_id, message_id, text, keyboard):
 def _options(bot, chat_id, message_id, ctx, page):
     values = ctx['options']
     start = max(0, min(page, (len(values)-1)//PAGE_SIZE))*PAGE_SIZE
-    teacher_stage = ctx['step'] == 'teacher'
-    heading = ('Выбери преподавателя:' if teacher_stage else
-               f"<b>{escape(ctx['name'])}</b>\nВыбери предмет для отработки:")
+    heading = 'Выбери преподавателя:'
     token = ctx['token']
     rows = [[{'text': label[:90], 'callback_data': f'tw|{token}|pick|{i}'}]
             for i, (_, label) in enumerate(values[start:start+PAGE_SIZE], start)]
@@ -56,20 +54,23 @@ def _fmt(value):
     return f'{value//60:02}:{value%60:02}'
 
 
-def _render(bot, user, chat_id, message_id, ctx, subject=None):
+def _render(bot, user, chat_id, message_id, ctx):
+    makeup = ctx['mode'] == 'makeup'
     today = windows.campus_now()
     student = schedule.get_group_schedule(user.current_group)
     teacher = windows.teacher_schedule(ctx['teacher_id'], today.date())
-    heading = 'Отработка на паре' if subject else 'Общее свободное время'
+    heading = 'Отработка на паре' if makeup else 'Общее свободное время'
     lines = [f"<b>{heading}</b>\n{escape(ctx['name'])} · {escape(user.current_group)}"]
     if not student or not teacher:
         lines.append('\nНе получилось сверить оба расписания. Попробуй чуть позже.')
-    elif subject:
-        result = windows.makeups(student, teacher, user.current_group, subject, today)
-        lines.append(f'\n<b>{escape(subject)}</b>')
+    elif makeup:
+        result = windows.makeups(student, teacher, user.current_group, today)
         for d, a, b, row in result[:8]:
             room = row.get('classroom') or 'аудитория не указана'
-            lines.append(f"\n{d:%d.%m} · {_fmt(a)}–{_fmt(b)}\n{escape(row['group'][:125])} · {escape(room[:140])}")
+            subject = row.get('subject') or 'предмет не указан'
+            lines.append(f"\n{d:%d.%m} · {_fmt(a)}–{_fmt(b)}\n"
+                         f"{escape(subject[:105])} · {escape(row['group'][:70])}\n"
+                         f"{escape(room[:100])}")
         if not result:
             lines.append('Подходящих занятий на ближайшие 14 дней по доступному расписанию нет.')
         else:
@@ -123,11 +124,7 @@ def handle_callback(bot, user, chat_id, message_id, cb_id, data):
     elif index < len(ctx['options']):
         value, label = ctx['options'][index]
         try:
-            if ctx['step'] == 'subject':
-                _render(bot, user, chat_id, message_id, ctx, label)
-                bot._teacher_windows.pop(chat_id, None)
-            else:
-                _select_teacher(bot, user, chat_id, message_id, ctx, value, label)
+            _select_teacher(bot, user, chat_id, message_id, ctx, value, label)
         except (ValueError, OSError):
             _error(bot, chat_id)
     return True
@@ -140,23 +137,8 @@ def _error(bot, chat_id):
 
 def _select_teacher(bot, user, chat_id, message_id, ctx, ident, name):
     ctx.update(teacher_id=ident, name=name)
-    if ctx['mode'] == 'free':
-        _render(bot, user, chat_id, message_id, ctx)
-        bot._teacher_windows.pop(chat_id, None)
-        return
-    now = windows.campus_now()
-    options = windows.subjects(windows.teacher_schedule(ident, now.date()), now)
-    if not options:
-        _edit(bot, chat_id, message_id, f'<b>{escape(name)}</b>\nВ ближайшем расписании нет занятий с указанием группы.',
-              _keyboard(*[[m] for m in MODES]))
-        bot._teacher_windows.pop(chat_id, None)
-        return
-    if len(options) == 1:
-        _render(bot, user, chat_id, message_id, ctx, options[0])
-        bot._teacher_windows.pop(chat_id, None)
-        return
-    ctx.update(step='subject', options=list(enumerate(options)), token=token_hex(4))
-    _options(bot, chat_id, message_id, ctx, 0)
+    _render(bot, user, chat_id, message_id, ctx)
+    bot._teacher_windows.pop(chat_id, None)
 
 
 def handle_reply(bot, user, chat_id, msg, text):

@@ -50,16 +50,18 @@ class TeacherWindowsTests(unittest.TestCase):
             self.assertEqual([x[0] for x in windows.find_teachers(' Семёнов ')], ['2', '1', '3'])
 
     def test_makeup_blocks_classes_travel_and_own_group(self):
-        result = windows.makeups(STUDENT, TEACHER, GROUP, PE, NOW)
-        self.assertEqual([(a, b, row['group']) for _, a, b, row in result], [(720, 810, 'Б-252')])
+        result = windows.makeups(STUDENT, TEACHER, GROUP, NOW)
+        self.assertEqual([(a, b, row['group'], row['subject']) for _, a, b, row in result],
+                         [(720, 810, 'Б-252', PE + ' (Пр.)'),
+                          (720, 810, 'Б-252', 'История (Пр.)')])
         self.assertTrue(windows._own_group('Г-25; МКТ–2531', GROUP))
 
     def test_makeup_does_not_infer_missing_days(self):
-        self.assertEqual(windows.makeups([], TEACHER, GROUP, PE, NOW), [])
-        self.assertEqual(windows.makeups(STUDENT, TEACHER, GROUP, PE, NOW.replace(hour=13)), [])
-        self.assertEqual(windows.makeups(day(lesson('по договорённости')), TEACHER, GROUP, PE, NOW), [])
+        self.assertEqual(windows.makeups([], TEACHER, GROUP, NOW), [])
+        self.assertEqual(windows.makeups(STUDENT, TEACHER, GROUP, NOW.replace(hour=13)), [])
+        self.assertEqual(windows.makeups(day(lesson('по договорённости')), TEACHER, GROUP, NOW), [])
         self.assertEqual(windows.makeups(STUDENT,
-            day(lesson('08:00–08:15'), lesson('16:00–17:30')), GROUP, PE, NOW), [])
+            day(lesson('08:00–08:15'), lesson('16:00–17:30')), GROUP, NOW), [])
 
     def test_shared_windows_merge_nested_and_skip_short_or_past(self):
         t = day(lesson('09:30–11:00'), lesson('10:00–10:30'), lesson('13:40–14:00'),
@@ -111,12 +113,13 @@ class TeacherWindowsTests(unittest.TestCase):
             callback(teacher_btn, chat=99)
             self.assertTrue(ack.call_args.kwargs['show_alert'])
             callback(teacher_btn)
-            pe_btn = sent[-1][2]['inline_keyboard'][0][0]['callback_data']
-            callback(teacher_btn)
-            self.assertTrue(ack.call_args.kwargs['show_alert'])
-            callback(pe_btn)
             self.assertIn('12:00–13:30', sent[-1][1])
             self.assertIn('Б-252', sent[-1][1])
+            self.assertIn(PE, sent[-1][1])
+            self.assertIn('История', sent[-1][1])
+            self.assertNotIn('Выбери предмет', sent[-1][1])
+            callback(teacher_btn)
+            self.assertTrue(ack.call_args.kwargs['show_alert'])
             callback('tw|free')
             ref = bot._teacher_windows['42']['prompt_id']
             reply(ref=ref)
