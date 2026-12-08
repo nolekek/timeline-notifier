@@ -893,7 +893,7 @@ with app.app_context():
 
     # Добавляем работы и проверяем статус с заданиями
     w1 = WorkItem(user_id=user_fb.id, external_id='888001', discipline='Менеджмент',
-                  deadline='01.12.2026 12:00', status='Не отправлена', point_name='Кейс 1',
+                  deadline=soon, status='Не отправлена', point_name='Кейс 1',
                   points='0 из 10')
     w2 = WorkItem(user_id=user_fb.id, external_id='888002', discipline='Маркетинг',
                   deadline='02.12.2026 14:00', status='Отправлена', point_name='Презентация',

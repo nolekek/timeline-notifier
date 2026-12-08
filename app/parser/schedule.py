@@ -107,7 +107,7 @@ def fetch_schedule_html(group_name: str, exam: bool = False, timeout: int = 15) 
     return resp.text
 
 
-def parse_schedule_html(html: str, reference_date: Optional[date] = None) -> list[dict]:
+def parse_schedule_html(html: str, reference_date: Optional[date] = None, *, include_group: bool = False) -> list[dict]:
     """Разбирает HTML ответ от /ajax/rasp.php в структурированный список дней и пар."""
     soup = BeautifulSoup(html, 'html.parser')
     days = []
@@ -145,6 +145,7 @@ def parse_schedule_html(html: str, reference_date: Optional[date] = None) -> lis
             classroom = ''
             teacher = ''
             subgroup = ''
+            group = ''
 
             for line in span_text.split('\n'):
                 line_str = line.strip()
@@ -153,7 +154,7 @@ def parse_schedule_html(html: str, reference_date: Optional[date] = None) -> lis
                 if line_str.startswith('Преподаватель:'):
                     teacher = line_str[len('Преподаватель:'):].strip()
                 elif line_str.startswith('Группа:'):
-                    pass
+                    group = line_str[len('Группа:'):].strip()
                 elif 'подгруппа' in line_str.lower():
                     subgroup = line_str
                 elif not classroom:
@@ -165,6 +166,7 @@ def parse_schedule_html(html: str, reference_date: Optional[date] = None) -> lis
                 'classroom': classroom,
                 'teacher': teacher,
                 'subgroup': subgroup,
+                **({'group': group} if include_group else {}),
             })
 
         days.append({

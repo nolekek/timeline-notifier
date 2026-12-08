@@ -25,3 +25,5 @@ jobs:
           ADMIN_PASSWORD: ''
       - run: python tests/planner_test.py
         if: ${{ !cancelled() }}
+      - run: python tests/teacher_windows_test.py
+        if: ${{ !cancelled() }}

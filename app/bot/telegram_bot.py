@@ -192,6 +192,7 @@ class TelegramBot:
         self._last_error = None
         self._login_attempts = {}
         self._admin_state = {}
+        self._teacher_windows = {}
 
     # ------------------------------------------------------------------ API
 
@@ -457,6 +458,7 @@ class TelegramBot:
                 [btn_today, btn_tomorrow, btn_week],
                 nav_row,
                 [{'text': grp_label, 'callback_data': 'change_group'}],
+                [{'text': 'Окна с преподавателем', 'callback_data': 'tw|menu'}],
             ]
         }
 
@@ -1526,6 +1528,10 @@ class TelegramBot:
         if handle_callback(self, user, chat_id, message_id, cb_id, data):
             return
 
+        from app.bot.teacher_windows import handle_callback as handle_teacher_callback
+        if handle_teacher_callback(self, user, chat_id, message_id, cb_id, data):
+            return
+
         if data.startswith('sch|'):
             parts = data.split('|')
             mode = parts[1] if len(parts) > 1 else 'today'
@@ -1830,9 +1836,11 @@ class TelegramBot:
                 return
 
         if low.startswith('/start') or norm == 'start':
+            self._teacher_windows.pop(chat_id, None)
             self._cmd_start(user, chat_id)
             return
         if low in ('/cancel', 'отмена') or norm == 'отмена':
+            self._teacher_windows.pop(chat_id, None)
             self._admin_state.pop(str(chat_id), None)
             user.state = 'ready' if user.is_registered else 'login'
             user.pending_login = None
@@ -1900,6 +1908,10 @@ class TelegramBot:
             else:
                 self.send_message(chat_id, f"Твоя группа: <b>{html.escape(user.current_group)}</b>.\n"
                                             "Чтобы изменить, напиши: <code>/group МКТ-2531</code>")
+            return
+
+        from app.bot.teacher_windows import handle_reply as handle_teacher_reply
+        if handle_teacher_reply(self, user, chat_id, msg, text):
             return
 
         # Ввод названия группы
