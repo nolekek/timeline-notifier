@@ -2,6 +2,7 @@
 from datetime import datetime
 import sys
 import unittest
+from time import monotonic
 from pathlib import Path
 from unittest.mock import patch
 
@@ -85,10 +86,63 @@ class TeacherWindowsTests(unittest.TestCase):
                          [])
         self.assertEqual(windows.shared_windows(STUDENT, [], NOW), [])
 
+    def test_teacher_search_restores_persistent_menu(self):
+        class User:
+            current_group = GROUP
+            state = 'ready'
+            is_registered = True
+            planner_input = None
+
+        for theme_new, theme_femboy in ((False, False), (False, True), (True, False)):
+            for outcome in ('single', 'multiple', 'missing', 'error', 'schedule', 'cancel'):
+                with self.subTest(theme_new=theme_new, theme_femboy=theme_femboy, outcome=outcome):
+                    user = User()
+                    user.theme_new = theme_new
+                    user.new_unlocked = theme_new
+                    user.theme_femboy = theme_femboy
+                    bot = TelegramBot(None)
+                    chat = {'id': 42, 'type': 'private'}
+                    bot._teacher_windows['42'] = dict(created=monotonic(),
+                        mode='makeup', prompt_id=9, step='query', token='teacher')
+                    matches = {'single': [('1', 'Веденина О. А.')], 'multiple': [
+                        ('1', 'Веденина О. А.'), ('2', 'Веденина П. А.')]}.get(outcome, [])
+                    sent = []
+                    def capture(chat_id, text, reply_markup=None):
+                        sent.append((text, reply_markup))
+                        return 10
+
+                    with (patch.object(bot, '_get_or_create_user', return_value=user),
+                          patch.object(bot, 'is_maintenance_mode', return_value=False),
+                          patch.object(bot, 'send_message', side_effect=capture),
+                          patch.object(bot, 'send_message_id', side_effect=capture),
+                          patch('app.models.db.session.commit'),
+                          patch.object(windows, 'campus_now', return_value=NOW),
+                          patch.object(windows, 'find_teachers', return_value=matches,
+                                       side_effect=OSError('offline') if outcome == 'error' else None) as find,
+                          patch.object(windows, 'teacher_schedule', return_value=TEACHER),
+                          patch.object(schedule, 'get_group_schedule', return_value=STUDENT),
+                          patch.object(schedule, 'get_schedule_view', return_value='Расписание')):
+                        bot._handle_message({'chat': chat, 'reply_to_message': {'message_id': 9},
+                            'text': {'schedule': '/schedule', 'cancel': '/cancel'}.get(outcome, 'Веденина')})
+                        self.assertTrue(sent)
+                        self.assertEqual(sent[0][1], bot._main_keyboard(user))
+                        self.assertTrue(sent[0][1]['is_persistent'])
+                        self.assertFalse(any((markup or {}).get('force_reply') for _, markup in sent))
+                        if outcome == 'schedule':
+                            find.assert_not_called()
+                            self.assertIn('tw|menu', repr(sent[-1][1]))
+                        if outcome == 'missing':
+                            self.assertIn('tw|makeup', repr(sent[-1][1]))
+                        if outcome == 'multiple':
+                            self.assertIn('|pick|', repr(sent[-1][1]))
+                        else:
+                            self.assertNotIn('42', bot._teacher_windows)
+
     def test_bot_paths_and_cross_chat_rejection(self):
         class User:
             current_group = GROUP
             state = 'ready'
+            is_registered = False
         bot = TelegramBot(None)
         sent = []
 

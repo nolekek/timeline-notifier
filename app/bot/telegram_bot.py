@@ -703,6 +703,9 @@ class TelegramBot:
                       force_refresh: bool = False, message_id: int = None,
                       offset_weeks: int = 0):
         from app.parser.schedule import get_schedule_view
+        teacher_search = self._teacher_windows.pop(chat_id, None)
+        if teacher_search and teacher_search['step'] == 'query' and user.is_registered:
+            self.send_message(chat_id, 'Поиск преподавателя закрыт.', reply_markup=self._main_keyboard(user))
         group = getattr(user, 'current_group', 'МКТ-2531')
         is_femboy = bool(user and getattr(user, 'theme_femboy', False))
         try:
@@ -1845,7 +1848,8 @@ class TelegramBot:
             user.state = 'ready' if user.is_registered else 'login'
             user.pending_login = None
             db.session.commit()
-            self.send_message(chat_id, "Отменено.")
+            self.send_message(chat_id, "Отменено.",
+                              reply_markup=self._main_keyboard(user) if user.is_registered else None)
             return
         if low in ('/help', 'help', 'помощь', 'хелп') or norm in ('помощь', 'хелп') or text in (BTN_HELP, BTN_HELP_FEMBOY) or 'помощь' in low or 'хелп' in low:
             self.send_message(chat_id, self._help_text(user=user),

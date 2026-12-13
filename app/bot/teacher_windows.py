@@ -98,7 +98,6 @@ def handle_callback(bot, user, chat_id, message_id, cb_id, data):
         return True
     if action == 'back':
         bot.answer_callback(cb_id)
-        bot._teacher_windows.pop(chat_id, None)
         bot._cmd_schedule(user, chat_id, message_id=message_id)
         return True
     if action in ('makeup', 'free'):
@@ -146,21 +145,25 @@ def handle_reply(bot, user, chat_id, msg, text):
     reply = msg.get('reply_to_message') or {}
     if not ctx or ctx['step'] != 'query' or reply.get('message_id') != ctx['prompt_id'] or text.startswith('/'):
         return False
+    # ForceReply switches the Telegram input UI. Inline results cannot
+    # restore the persistent keyboard; send it before any network lookup.
+    if user.is_registered:
+        bot.send_message(chat_id, 'Ищу преподавателя…', reply_markup=bot._main_keyboard(user))
     try:
         # Never pass free-form input to the university network. Only a selected
         # directory ID is sent when fetching a teacher's public schedule.
         matches = windows.find_teachers(text) if 2 <= len(text) <= 80 and all(
             c.isalpha() or c in ' .-ёЁ' for c in text) else []
         if not matches:
-            prompt_id = bot.send_message_id(chat_id, 'Не нашёл. Напиши фамилию преподавателя ещё раз.',
-                                            {'force_reply': True})
-            if prompt_id:
-                ctx['prompt_id'] = prompt_id
+            bot._teacher_windows.pop(chat_id, None)
+            bot.send_message(chat_id, 'Не нашёл преподавателя. Нажми нужный режим, чтобы ввести фамилию ещё раз.',
+                             reply_markup=_keyboard(*[[m] for m in MODES]))
         elif len(matches) == 1:
             _select_teacher(bot, user, chat_id, None, ctx, *matches[0])
         else:
             ctx.update(step='teacher', options=matches)
             _options(bot, chat_id, None, ctx, 0)
     except (ValueError, OSError):
+        bot._teacher_windows.pop(chat_id, None)
         _error(bot, chat_id)
     return True
