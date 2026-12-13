@@ -2,7 +2,6 @@
 from datetime import datetime
 import sys
 import unittest
-from time import monotonic
 from pathlib import Path
 from unittest.mock import patch
 
@@ -102,8 +101,6 @@ class TeacherWindowsTests(unittest.TestCase):
                     user.theme_femboy = theme_femboy
                     bot = TelegramBot(None)
                     chat = {'id': 42, 'type': 'private'}
-                    bot._teacher_windows['42'] = dict(created=monotonic(),
-                        mode='makeup', prompt_id=9, step='query', token='teacher')
                     matches = {'single': [('1', 'Веденина О. А.')], 'multiple': [
                         ('1', 'Веденина О. А.'), ('2', 'Веденина П. А.')]}.get(outcome, [])
                     sent = []
@@ -115,6 +112,7 @@ class TeacherWindowsTests(unittest.TestCase):
                           patch.object(bot, 'is_maintenance_mode', return_value=False),
                           patch.object(bot, 'send_message', side_effect=capture),
                           patch.object(bot, 'send_message_id', side_effect=capture),
+                          patch.object(bot, 'answer_callback'),
                           patch('app.models.db.session.commit'),
                           patch.object(windows, 'campus_now', return_value=NOW),
                           patch.object(windows, 'find_teachers', return_value=matches,
@@ -122,7 +120,13 @@ class TeacherWindowsTests(unittest.TestCase):
                           patch.object(windows, 'teacher_schedule', return_value=TEACHER),
                           patch.object(schedule, 'get_group_schedule', return_value=STUDENT),
                           patch.object(schedule, 'get_schedule_view', return_value='Расписание')):
-                        bot._handle_message({'chat': chat, 'reply_to_message': {'message_id': 9},
+                        bot._handle_callback({'id': 'cb', 'message': {'chat': chat, 'message_id': 9},
+                                              'data': 'tw|makeup'})
+                        self.assertEqual(sent[-1][1], bot._main_keyboard(user))
+                        self.assertIn('обычным сообщением', sent[-1][0])
+                        find.assert_not_called()
+                        sent.clear()
+                        bot._handle_message({'chat': chat,
                             'text': {'schedule': '/schedule', 'cancel': '/cancel'}.get(outcome, 'Веденина')})
                         self.assertTrue(sent)
                         self.assertEqual(sent[0][1], bot._main_keyboard(user))
@@ -175,8 +179,9 @@ class TeacherWindowsTests(unittest.TestCase):
             self.assertIn('tw|makeup', repr(sent[-1][2]))
             self.assertIn('tw|free', repr(sent[-1][2]))
             callback('tw|makeup')
-            self.assertTrue(sent[-1][2]['force_reply'])
-            reply(ref=102)
+            self.assertIsNone(sent[-1][2])
+            self.assertIn('обычным сообщением', sent[-1][1])
+            bot._handle_message({'chat': {'id': 42, 'type': 'private'}, 'text': 'Иванов'})
             teacher_btn = sent[-1][2]['inline_keyboard'][0][0]['callback_data']
             callback(teacher_btn, chat=99)
             self.assertTrue(ack.call_args.kwargs['show_alert'])

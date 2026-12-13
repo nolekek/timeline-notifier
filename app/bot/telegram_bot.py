@@ -1914,8 +1914,13 @@ class TelegramBot:
                                             "Чтобы изменить, напиши: <code>/group МКТ-2531</code>")
             return
 
-        from app.bot.teacher_windows import handle_reply as handle_teacher_reply
-        if handle_teacher_reply(self, user, chat_id, msg, text):
+        from app.bot.teacher_windows import handle_query as handle_teacher_query
+
+        # Расписание доступно без регистрации. Не перехватываем пароль,
+        # повторный вход зарегистрированного пользователя или ввод группы.
+        if (not user.is_registered and user.state in ('login', 'ready')
+                and not getattr(user, 'pending_login', None)
+                and handle_teacher_query(self, user, chat_id, msg, text)):
             return
 
         # Ввод названия группы
@@ -2019,6 +2024,8 @@ class TelegramBot:
                               '00:00, 06:00, 12:00, 18:00 МСК.\n'
                               'Напоминания по сохранённым срокам проверяются каждую минуту.\n'
                               'Для проверки сейчас: /check')
+        elif user.state == 'ready' and handle_teacher_query(self, user, chat_id, msg, text):
+            return
         else:
             self.send_message(chat_id, "Не понял команду. Жми кнопки внизу или /help\n\n"
                               + joke_html('unknown', user=user),

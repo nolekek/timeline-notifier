@@ -101,12 +101,15 @@ def handle_callback(bot, user, chat_id, message_id, cb_id, data):
         bot._cmd_schedule(user, chat_id, message_id=message_id)
         return True
     if action in ('makeup', 'free'):
+        if user.state not in ('ready', 'login') or (user.is_registered and user.state != 'ready') or getattr(user, 'planner_input', None):
+            bot.answer_callback(cb_id, 'Заверши текущий ввод или отправь /cancel.', show_alert=True)
+            return True
         bot.answer_callback(cb_id)
         for k in list(bot._teacher_windows):
             _state(bot, k)
         prompt_id = bot.send_message_id(
-            chat_id, 'Напиши фамилию преподавателя ответом на это сообщение.',
-            {'force_reply': True, 'input_field_placeholder': 'Фамилия преподавателя'})
+            chat_id, 'Напиши фамилию преподавателя обычным сообщением или отправь /cancel.',
+            bot._main_keyboard(user) if user.is_registered else None)
         if prompt_id:
             bot._teacher_windows[chat_id] = dict(created=monotonic(), mode=action,
                                                  prompt_id=prompt_id, step='query', token=token_hex(4))
@@ -140,13 +143,13 @@ def _select_teacher(bot, user, chat_id, message_id, ctx, ident, name):
     bot._teacher_windows.pop(chat_id, None)
 
 
-def handle_reply(bot, user, chat_id, msg, text):
+def handle_query(bot, user, chat_id, msg, text):
     ctx = _state(bot, chat_id)
-    reply = msg.get('reply_to_message') or {}
-    if not ctx or ctx['step'] != 'query' or reply.get('message_id') != ctx['prompt_id'] or text.startswith('/'):
+    reply = msg.get('reply_to_message')
+    if not ctx or ctx['step'] != 'query' or not text or text.startswith('/'):
         return False
-    # ForceReply switches the Telegram input UI. Inline results cannot
-    # restore the persistent keyboard; send it before any network lookup.
+    if reply and reply.get('message_id') != ctx['prompt_id']:
+        return False
     if user.is_registered:
         bot.send_message(chat_id, 'Ищу преподавателя…', reply_markup=bot._main_keyboard(user))
     try:
